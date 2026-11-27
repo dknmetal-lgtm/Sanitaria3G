@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sanitaria 3G</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root { --verde: #1b4d3e; --blanco: #ffffff; --gris: #f4f4f4; --amarillo: #f0ad4e; --rojo: #d9534f; --azul: #5bc0de; }
+        body { font-family: Arial, sans-serif; background-color: var(--gris); margin: 0; padding: 0; color: #333; }
+        
+        /* Cabecera con el logo */
+        .header { background-color: var(--verde); color: var(--blanco); text-align: center; padding: 15px; font-weight: bold; font-size: 18px; }
+        .header img { height: 60px; display: block; margin: 0 auto 10px auto; }
+        
+        .tabs { display: flex; background: #fff; border-bottom: 2px solid var(--verde); position: sticky; top: 0; z-index: 100; }
+        .tab { flex: 1; text-align: center; padding: 12px; cursor: pointer; font-weight: bold; color: var(--verde); }
+        .tab.active { background: var(--verde); color: white; }
+        .container { padding: 15px; display: none; }
+        .container.active { display: block; }
+        
+        input, select, button, textarea { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 16px; font-family: inherit; }
+        textarea { resize: vertical; min-height: 80px; }
+        button { background-color: var(--verde); color: white; border: none; font-weight: bold; cursor: pointer; }
+        
+        .btn-amarillo { background-color: var(--amarillo); color: white; }
+        .btn-rojo { background-color: var(--rojo); color: white; }
+        .btn-azul { background-color: var(--azul); color: white; }
+        .btn-gris { background-color: #777; color: white; }
+        
+        .card { background: white; padding: 15px; border-radius: 8px; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        
+        .seccion-titulo { border-bottom: 2px solid var(--verde); color: var(--verde); margin-top: 15px; padding-bottom: 5px; font-size: 16px; }
+        .item-row { display: flex; gap: 5px; margin-bottom: 5px; }
+        .item-row input { margin: 0; }
+        .item-row input[type="number"] { width: 80px; }
+        
+        .totales-box { background: #eef; padding: 15px; border-radius: 8px; margin-top: 15px; border: 1px solid #ccc; }
+        .totales-box p { margin: 5px 0; display: flex; justify-content: space-between; font-size: 16px; }
+        .total-general { background: var(--verde); color: white; padding: 15px; border-radius: 8px; text-align: right; font-size: 20px; font-weight: bold; margin-top: 10px; }
+        
+        .actions { display: flex; gap: 5px; margin-top: 10px; }
+        .actions button { margin: 0; padding: 8px; font-size: 14px; }
+
+        #hidden-logo { display: none; }
+    </style>
+</head>
+<body>
+
+    <!-- LOGO EN LA APP -->
+    <div class="header no-print">
+        <img src="logo.png" alt="Logo Sanitaria" onerror="this.style.display='none'; document.getElementById('txt-header').style.display='block';">
+        <span id="txt-header" style="display:none;">SANITARIA 3G</span>
+    </div>
+
+    <div class="tabs no-print">
+        <div class="tab active" onclick="showTab('tab-presupuestos')">Presupuestos</div>
+        <div class="tab" onclick="showTab('tab-clientes')">Clientes</div>
+        <div class="tab" onclick="showTab('tab-datos')">Ajustes/Excel</div>
+    </div>
+
+    <div id="tab-presupuestos" class="container active">
+        <div class="card">
+            <h3 id="titulo-formulario">Nuevo Presupuesto</h3>
+            <input type="hidden" id="presupuesto-id-editando" value="">
+            
+            <label style="font-weight:bold; font-size:14px;">Cliente:</label>
+            <select id="select-cliente" onchange="cambiarCliente()"></select>
+            
+            <div id="nuevo-cliente-fields" style="display: none; background: #eef; padding: 10px; border-radius: 5px; margin-bottom: 10px;">
+                <input type="text" id="nuevo-cli-nombre" placeholder="Nombre del nuevo cliente">
+                <input type="text" id="nuevo-cli-tel" placeholder="Teléfono">
+                <input type="text" id="nuevo-cli-dir" placeholder="Dirección de la obra">
+            </div>
+
+            <input type="text" id="pres-dir-obra" placeholder="Dirección de la obra (si es diferente)">
+            <input type="date" id="pres-fecha">
+            
+            <label style="font-weight:bold; font-size:14px; margin-top:10px; display:block;">Detalle del trabajo (opcional):</label>
+            <textarea id="pres-descripcion" placeholder="Ej: Cambio de canillas en baño principal, reparación de pérdida en cocina..."></textarea>
+
+            <h4 class="seccion-titulo">🛠️ Materiales</h4>
+            <div id="lista-materiales"></div>
+            <button onclick="agregarItem('materiales')" class="btn-azul" style="width: auto; padding: 8px 15px; font-size: 14px;">+ Añadir Material</button>
+
+            <h4 class="seccion-titulo">👷 Mano de Obra</h4>
+            <div id="lista-mano-obra"></div>
+            <button onclick="agregarItem('manoObra')" class="btn-azul" style="width: auto; padding: 8px 15px; font-size: 14px;">+ Añadir Mano de Obra</button>
+
+            <div class="totales-box">
+                <p><strong>Subtotal Materiales:</strong> <span id="subtotal-materiales">$0.00</span></p>
+                <p><strong>Subtotal Mano de Obra:</strong> <span id="subtotal-mano-obra">$0.00</span></p>
+            </div>
+
+            <div class="total-general">TOTAL: $<span id="total-texto">0.00</span></div>
+
+            <button id="btn-principal" onclick="generarYCompartirPDF()" style="margin-top: 15px; background-color: #25D366; font-size: 18px; color: white;">📲 Enviar Presupuesto (PDF)</button>
+            <button id="btn-cancelar-edicion" onclick="cancelarEdicion()" class="btn-gris" style="display: none; margin-top: 5px;">❌ Cancelar Edición</button>
+        </div>
+
+        <div id="historial" style="margin-top:20px;">
+            <h3>Historial Reciente</h3>
+            <div id="lista-historial"></div>
+        </div>
+    </div>
+
+    <div id="tab-clientes" class="container">
+        <div class="card">
+            <h3 id="titulo-cliente">Agregar Cliente</h3>
+            <input type="hidden" id="cliente-id-editando" value="">
+            <input type="text" id="new-cli-nombre" placeholder="Nombre / Empresa">
+            <input type="text" id="new-cli-tel" placeholder="Teléfono">
+            <input type="text" id="new-cli-dir" placeholder="Dirección">
+            <button id="btn-guardar-cliente" onclick="guardarCliente()">Guardar Cliente</button>
+            <button id="btn-cancelar-cliente" onclick="cancelarEdicionCliente()" class="btn-gris" style="display: none; margin-top: 5px;">❌ Cancelar Edición</button>
+        </div>
+        <div id="lista-clientes"></div>
+    </div>
+
+    <div id="tab-datos" class="container">
+        <div class="card">
+            <h3>Copia de Seguridad</h3>
+            <p>Descarga un archivo Excel para guardar todo.</p>
+            <button onclick="exportarExcel()">⬇️ Descargar Excel</button>
+        </div>
+        <div class="card">
+            <h3>Cargar Copia de Seguridad</h3>
+            <p>Sube tu archivo Excel para recuperar los datos.</p>
+            <input type="file" id="file-input" accept=".csv" onchange="importarExcel(event)">
+        </div>
+    </div>
+
+    <!-- LOGO OCULTO PARA EL PDF -->
+    <img id="hidden-logo" src="logo.png" alt="logo">
+
+    <script>
+        let materiales = [];
+        let manoObra = [];
+        let presupuestosGuardados = JSON.parse(localStorage.getItem('presupuestos')) || [];
+        let clientesGuardados = JSON.parse(localStorage.getItem('clientes')) || [];
+
+        document.getElementById('pres-fecha').valueAsDate = new Date();
+
+        function showTab(tabId) {
+            document.querySelectorAll('.container').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            event.target.classList.add('active');
+            
+            if(tabId === 'tab-clientes') renderClientes();
+            if(tabId === 'tab-presupuestos') { renderHistorial(); cargarSelectClientes(); }
+        }
+
+        // --- CLIENTES ---
+        function cargarSelectClientes() {
+            const select = document.getElementById('select-cliente');
+            select.innerHTML = '<option value="">-- Seleccionar Cliente Guardado --</option>';
+            clientesGuardados.forEach((c, index) => {
+                select.innerHTML += `<option value="${index}">${c.nombre}</option>`;
+            });
+            select.innerHTML += '<option value="nuevo" style="font-weight:bold; color:green;">➕ Agregar Nuevo Cliente</option>';
+        }
+
+        function cambiarCliente() {
+            const val = document.getElementById('select-cliente').value;
+            const divNuevo = document.getElementById('nuevo-cliente-fields');
+            const dirObra = document.getElementById('pres-dir-obra');
+
+            if (val === 'nuevo') {
+                divNuevo.style.display = 'block';
+                dirObra.value = '';
+            } else if (val !== '') {
+                divNuevo.style.display = 'none';
+                dirObra.value = clientesGuardados[val].dir || '';
+            } else {
+                divNuevo.style.display = 'none';
+                dirObra.value = '';
+            }
+        }
+
+        function guardarCliente() {
+            const idEditando = document.getElementById('cliente-id-editando').value;
+            const nombre = document.getElementById('new-cli-nombre').value;
+            const tel = document.getElementById('new-cli-tel').value;
+            const dir = document.getElementById('new-cli-dir').value;
+
+            if(!nombre) return alert("El nombre es obligatorio");
+
+            if(idEditando === "") {
+                clientesGuardados.push({ nombre, tel, dir });
+            } else {
+                const index = parseInt(idEditando);
+                clientesGuardados[index] = { nombre, tel, dir };
+                cancelarEdicionCliente();
+            }
+            
+            localStorage.setItem('clientes', JSON.stringify(clientesGuardados));
+            document.getElementById('new-cli-nombre').value = '';
+            document.getElementById('new-cli-tel').value = '';
+            document.getElementById('new-cli-dir').value = '';
+            renderClientes();
+            cargarSelectClientes();
+        }
+
+        function editarCliente(index) {
+            const c = clientesGuardados[index];
+            document.getElementById('new-cli-nombre').value = c.nombre;
+            document.getElementById('new-cli-tel').value = c.tel;
+            document.getElementById('new-cli-dir').value = c.dir;
+            
+            document.getElementById('cliente-id-editando').value = index;
+            document.getElementById('titulo-cliente').innerText = "Editar Cliente";
+            document.getElementById('btn-guardar-cliente').innerText = "💾 Guardar Cambios";
+            document.getElementById('btn-guardar-cliente').classList.add('btn-amarillo');
+            document.getElementById('btn-cancelar-cliente').style.display = 'block';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function borrarCliente(index) {
+            if(confirm("¿Seguro que quieres borrar este cliente?")) {
+                clientesGuardados.splice(index, 1);
+                localStorage.setItem('clientes', JSON.stringify(clientesGuardados));
+                renderClientes();
+                cargarSelectClientes();
+            }
+        }
+
+        function cancelarEdicionCliente() {
+            document.getElementById('cliente-id-editando').value = "";
+            document.getElementById('new-cli-nombre').value = '';
+            document.getElementById('new-cli-tel').value = '';
+            document.getElementById('new-cli-dir').value = '';
+            document.getElementById('titulo-cliente').innerText = "Agregar Cliente";
+            document.getElementById('btn-guardar-cliente').innerText = "Guardar Cliente";
+            document.getElementById('btn-guardar-cliente').classList.remove('btn-amarillo');
+            document.getElementById('btn-cancelar-cliente').style.display = 'none';
+        }
+
+        function renderClientes() {
+            const div = document.getElementById('lista-clientes');
+            div.innerHTML = '';
+            clientesGuardados.forEach((c, index) => {
+                div.innerHTML += `
+                    <div class="card">
+                        <strong>${c.nombre}</strong><br>
+                        📞 ${c.tel}<br>
+                        📍 ${c.dir}
+                        <div class="actions">
+                            <button class="btn-amarillo" onclick="editarCliente(${index})">✏️ Editar</button>
+                            <button class="btn-rojo" onclick="borrarCliente(${index})">🗑️ Borrar</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // --- ÍTEMS ---
+        function agregarItem(tipo) {
+            if(tipo === 'materiales') materiales.push({ concepto: '', cantidad: 1, precio: 0 });
+            if(tipo === 'manoObra') manoObra.push({ concepto: '', cantidad: 1, precio: 0 });
+            renderItems();
+        }
+
+        function renderItems() {
+            const divMat = document.getElementById('lista-materiales');
+            divMat.innerHTML = '';
+            materiales.forEach((item, index) => {
+                divMat.innerHTML += `
+                    <div class="item-row">
+                        <input type="text" placeholder="Material" value="${item.concepto}" onchange="updateItem('materiales', ${index}, 'concepto', this.value)">
+                        <input type="number" placeholder="Cant" value="${item.cantidad}" onchange="updateItem('materiales', ${index}, 'cantidad', this.value)">
+                        <input type="number" placeholder="Precio" value="${item.precio}" onchange="updateItem('materiales', ${index}, 'precio', this.value)">
+                        <button class="btn-rojo" style="width: auto; margin:0; padding: 5px 10px;" onclick="borrarItem('materiales', ${index})">X</button>
+                    </div>
+                `;
+            });
+
+            const divMano = document.getElementById('lista-mano-obra');
+            divMano.innerHTML = '';
+            manoObra.forEach((item, index) => {
+                divMano.innerHTML += `
+                    <div class="item-row">
+                        <input type="text" placeholder="Mano de obra" value="${item.concepto}" onchange="updateItem('manoObra', ${index}, 'concepto', this.value)">
+                        <input type="number" placeholder="Cant" value="${item.cantidad}" onchange="updateItem('manoObra', ${index}, 'cantidad', this.value)">
+                        <input type="number" placeholder="Precio" value="${item.precio}" onchange="updateItem('manoObra', ${index}, 'precio', this.value)">
+                        <button class="btn-rojo" style="width: auto; margin:0; padding: 5px 10px;" onclick="borrarItem('manoObra', ${index})">X</button>
+                    </div>
+                `;
+            });
+
+            calcularTotal();
+        }
+
+        function updateItem(tipo, index, campo, valor) {
+            if(tipo === 'materiales') materiales[index][campo] = campo === 'concepto' ? valor : parseFloat(valor) || 0;
+            if(tipo === 'manoObra') manoObra[index][campo] = campo === 'concepto' ? valor : parseFloat(valor) || 0;
+            calcularTotal();
+        }
+
+        function borrarItem(tipo, index) {
+            if(tipo === 'materiales') materiales.splice(index, 1);
+            if(tipo === 'manoObra') manoObra.splice(index, 1);
+            renderItems();
+        }
+
+        function calcularTotal() {
+            let subMat = materiales.reduce((sum, item) => sum + (item.cantidad * item.precio), 0);
+            let subMano = manoObra.reduce((sum, item) => sum + (item.cantidad * item.precio), 0);
+            let total = subMat + subMano;
+            
+            document.getElementById('subtotal-materiales').innerText = `$${subMat.toFixed(2)}`;
+            document.getElementById('subtotal-mano-obra').innerText = `$${subMano.toFixed(2)}`;
+            document.getElementById('total-texto').innerText = total.toFixed(2);
+            
+            return total;
+        }
+
+        // --- PRESUPUESTOS ---
+        function renderHistorial() {
+            const div = document.getElementById('lista-historial');
+            div.innerHTML = '';
+            presupuestosGuardados.slice().reverse().forEach(p => {
+                div.innerHTML += `
+                    <div class="card">
+                        <strong>${p.cliente}</strong> - $${p.total.toFixed(2)}<br>
+                        <small>${p.fecha}</small>
+                        <div class="actions">
+                            <button class="btn-amarillo" onclick="editarPresupuesto(${p.id})">✏️ Modificar</button>
+                            <button class="btn-rojo" onclick="borrarPresupuesto(${p.id})">🗑️ Borrar</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function borrarPresupuesto(id) {
+            if(confirm("¿Seguro que quieres borrar este presupuesto del historial?")) {
+                presupuestosGuardados = presupuestosGuardados.filter(p => p.id !== id);
+                localStorage.setItem('presupuestos', JSON.stringify(presupuestosGuardados));
+                renderHistorial();
+            }
+        }
+
+        function editarPresupuesto(id) {
+            const p = presupuestosGuardados.find(p => p.id === id);
+            if(!p) return;
+
+            const select = document.getElementById('select-cliente');
+            let indexCliente = clientesGuardados.findIndex(c => c.nombre === p.cliente);
+            
+            if(indexCliente !== -1) {
+                select.value = indexCliente;
+            } else {
+                select.value = 'nuevo';
+                document.getElementById('nuevo-cli-nombre').value = p.cliente;
+            }
+            cambiarCliente();
+
+            document.getElementById('pres-dir-obra').value = p.dir || '';
+            document.getElementById('pres-fecha').value = p.fecha;
+            document.getElementById('pres-descripcion').value = p.descripcion || '';
+            document.getElementById('presupuesto-id-editando').value = p.id;
+            
+            if (p.materiales && p.manoObra) {
+                materiales = JSON.parse(JSON.stringify(p.materiales));
+                manoObra = JSON.parse(JSON.stringify(p.manoObra));
+            } else if (p.items) {
+                materiales = JSON.parse(JSON.stringify(p.items));
+                manoObra = [];
+            } else {
+                materiales = [];
+                manoObra = [];
+            }
+            
+            renderItems();
+
+            document.getElementById('titulo-formulario').innerText = "Modificando Presupuesto";
+            document.getElementById('btn-principal').innerText = "🔄 Actualizar y Enviar (PDF)";
+            document.getElementById('btn-principal').classList.add('btn-amarillo');
+            document.getElementById('btn-cancelar-edicion').style.display = 'block';
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function cancelarEdicion() {
+            document.getElementById('presupuesto-id-editando').value = "";
+            document.getElementById('titulo-formulario').innerText = "Nuevo Presupuesto";
+            document.getElementById('btn-principal').innerText = "📲 Enviar Presupuesto (PDF)";
+            document.getElementById('btn-principal').disabled = false;
+            document.getElementById('btn-principal').classList.remove('btn-amarillo');
+            document.getElementById('btn-cancelar-edicion').style.display = 'none';
+            
+            materiales = [];
+            manoObra = [];
+            renderItems();
+            document.getElementById('nuevo-cli-nombre').value = '';
+            document.getElementById('nuevo-cli-tel').value = '';
+            document.getElementById('pres-dir-obra').value = '';
+            document.getElementById('pres-descripcion').value = '';
+            document.getElementById('select-cliente').value = '';
+            document.getElementById('nuevo-cliente-fields').style.display = 'none';
+        }
+
+        // --- GENERAR PDF CON LOGO ---
+        function generarYCompartirPDF() {
+            const selectVal = document.getElementById('select-cliente').value;
+            const idEditando = document.getElementById('presupuesto-id-editando').value;
+            let clienteNombre = "";
+            let clienteDir = document.getElementById('pres-dir-obra').value;
+            const fecha = document.getElementById('pres-fecha').value;
+            const descripcion = document.getElementById('pres-descripcion').value;
+            const total = calcularTotal();
+
+            if (selectVal === 'nuevo') {
+                clienteNombre = document.getElementById('nuevo-cli-nombre').value;
+                const tel = document.getElementById('nuevo-cli-tel').value;
+                if(clienteNombre) {
+                    if(!clientesGuardados.some(c => c.nombre === clienteNombre)) {
+                        clientesGuardados.push({ nombre: clienteNombre, tel: tel, dir: clienteDir });
+                        localStorage.setItem('clientes', JSON.stringify(clientesGuardados));
+                    }
+                }
+            } else if (selectVal !== '') {
+                clienteNombre = clientesGuardados[selectVal].nombre;
+            }
+
+            if(!clienteNombre || (materiales.length === 0 && manoObra.length === 0)) {
+                alert("Por favor, selecciona un cliente y añade al menos un ítem.");
+                return;
+            }
+
+            const btn = document.getElementById('btn-principal');
+            btn.innerText = "⏳ Preparando PDF...";
+            btn.disabled = true;
+
+            if(idEditando === "") {
+                const nuevoPresupuesto = { cliente: clienteNombre, dir: clienteDir, fecha, descripcion, materiales: [...materiales], manoObra: [...manoObra], total, id: Date.now() };
+                presupuestosGuardados.push(nuevoPresupuesto);
+            } else {
+                const index = presupuestosGuardados.findIndex(p => p.id == idEditando);
+                if(index !== -1) {
+                    presupuestosGuardados[index] = { cliente: clienteNombre, dir: clienteDir, fecha, descripcion, materiales: [...materiales], manoObra: [...manoObra], total, id: parseInt(idEditando) };
+                }
+            }
+            localStorage.setItem('presupuestos', JSON.stringify(presupuestosGuardados));
+
+            setTimeout(() => {
+                try {
+                    const { jsPDF } = window.jspdf;
+                    const doc = new jsPDF();
+                    
+                    // --- CARGAR LOGO ---
+                    const logoImg = document.getElementById('hidden-logo');
+                    if (logoImg.complete && logoImg.naturalWidth !== 0) {
+                        try {
+                            // Dibujamos el logo en un canvas invisible para convertirlo a Base64
+                            const canvas = document.createElement("canvas");
+                            canvas.width = logoImg.naturalWidth;
+                            canvas.height = logoImg.naturalHeight;
+                            const ctx = canvas.getContext("2d");
+                            ctx.drawImage(logoImg, 0, 0);
+                            const logoData = canvas.toDataURL("image/png");
+                            
+                            // Añadir al PDF (X, Y, Ancho, Alto)
+                            // Lo centramos. A4 mide 210mm de ancho.
+                            doc.addImage(logoData, 'PNG', 75, 10, 60, 60); 
+                        } catch(e) {
+                            console.log("Error cargando logo:", e);
+                        }
+                    }
+
+                    doc.setFont("helvetica", "bold");
+                    doc.setFontSize(18);
+                    doc.setTextColor(27, 77, 62);
+                    doc.text("SANITARIA TRES GENERACIONES", 105, 80, { align: "center" });
+                    doc.setFontSize(12);
+                    doc.setTextColor(0, 0, 0);
+                    doc.text("Presupuesto Oficial", 105, 87, { align: "center" });
+
+                    doc.setFont("helvetica", "normal");
+                    doc.setFontSize(11);
+                    doc.text(`Cliente: ${clienteNombre}`, 20, 100);
+                    doc.text(`Dirección: ${clienteDir || "No especificada"}`, 20, 107);
+                    doc.text(`Fecha: ${fecha}`, 20, 114);
+
+                    let y = 125;
+
+                    if (descripcion.trim() !== "") {
+                        doc.setFont("helvetica", "bold");
+                        doc.setTextColor(27, 77, 62);
+                        doc.text("Detalle del trabajo:", 20, y);
+                        y += 6;
+                        
+                        doc.setFont("helvetica", "normal");
+                        doc.setTextColor(0, 0, 0);
+                        let splitDesc = doc.splitTextToSize(descripcion, 170); 
+                        doc.text(splitDesc, 20, y);
+                        y += (splitDesc.length * 6) + 10; 
+                    }
+
+                    const dibujarTabla = (titulo, arrayItems) => {
+                        if (arrayItems.length === 0) return;
+                        
+                        if (y > 240) { doc.addPage(); y = 20; }
+
+                        doc.setFont("helvetica", "bold");
+                        doc.setFontSize(12);
+                        doc.setTextColor(27, 77, 62);
+                        doc.text(titulo, 20, y);
+                        y += 5;
+
+                        doc.setFillColor(242, 242, 242);
+                        doc.rect(20, y, 170, 8, 'F');
+                        doc.setFontSize(10);
+                        doc.text("Cant.", 25, y + 5.5);
+                        doc.text("Concepto", 45, y + 5.5);
+                        doc.text("Precio", 140, y + 5.5, { align: "right" });
+                        doc.text("Subtotal", 190, y + 5.5, { align: "right" });
+                        y += 8;
+
+                        doc.setFont("helvetica", "normal");
+                        doc.setTextColor(0, 0, 0);
+                        
+                        arrayItems.forEach(item => {
+                            if (y > 260) { doc.addPage(); y = 20; }
+                            doc.text(item.cantidad.toString(), 25, y + 5);
+                            let conceptoStr = item.concepto.length > 40 ? item.concepto.substring(0, 40) + "..." : item.concepto;
+                            doc.text(conceptoStr, 45, y + 5);
+                            doc.text(`$${item.precio.toFixed(2)}`, 140, y + 5, { align: "right" });
+                            doc.text(`$${(item.cantidad * item.precio).toFixed(2)}`, 190, y + 5, { align: "right" });
+                            y += 8;
+                        });
+                        
+                        let subtotal = arrayItems.reduce((sum, item) => sum + (item.cantidad * item.precio), 0);
+                        doc.setFont("helvetica", "bold");
+                        doc.text(`Subtotal ${titulo}:`, 140, y + 5, { align: "right" });
+                        doc.text(`$${subtotal.toFixed(2)}`, 190, y + 5, { align: "right" });
+                        y += 15;
+                    };
+
+                    dibujarTabla("MATERIALES", materiales);
+                    dibujarTabla("MANO DE OBRA", manoObra);
+
+                    if (y > 250) { doc.addPage(); y = 20; }
+                    doc.setFont("helvetica", "bold");
+                    doc.setFontSize(16);
+                    doc.setTextColor(27, 77, 62);
+                    doc.text(`TOTAL GENERAL: $${total.toFixed(2)}`, 190, y + 10, { align: "right" });
+
+                    doc.setFont("helvetica", "normal");
+                    doc.setFontSize(10);
+                    doc.setTextColor(100, 100, 100);
+                    doc.text("Gracias por confiar en Sanitaria Tres Generaciones", 105, y + 25, { align: "center" });
+
+                    const pdfBlob = doc.output('blob');
+                    const fileName = `Presupuesto_${clienteNombre.replace(/\s+/g, '_')}.pdf`;
+                    const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
+
+                    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                        navigator.share({
+                            files: [file],
+                            title: 'Presupuesto Sanitaria 3G',
+                            text: `Hola ${clienteNombre}, aquí tienes tu presupuesto.`
+                        }).then(() => {
+                            finalizarProceso();
+                        }).catch((error) => {
+                            doc.save(fileName);
+                            finalizarProceso();
+                        });
+                    } else {
+                        doc.save(fileName);
+                        alert("PDF descargado en tu carpeta de Descargas.");
+                        finalizarProceso();
+                    }
+                } catch(error) {
+                    console.error("Error al crear el PDF:", error);
+                    alert("Hubo un error al crear el PDF. Intenta de nuevo.");
+                    btn.innerText = "📲 Enviar Presupuesto (PDF)";
+                    btn.disabled = false;
+                }
+            }, 100);
+        }
+
+        function finalizarProceso() {
+            cancelarEdicion(); 
+            renderHistorial();
+            cargarSelectClientes();
+        }
+
+        // --- EXCEL ---
+        function exportarExcel() {
+            let csv = "TIPO,NOMBRE,TELEFONO,DIRECCION,TOTAL\n";
+            clientesGuardados.forEach(c => {
+                csv += `CLIENTE,"${c.nombre}","${c.tel}","${c.dir}",""\n`;
+            });
+            presupuestosGuardados.forEach(p => {
+                csv += `PRESUPUESTO,"${p.cliente}","","${p.dir}","${p.total.toFixed(2)}"\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "Copia_Seguridad_Sanitaria.csv";
+            link.click();
+        }
+
+        function importarExcel(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const lines = text.split('\n');
+                for(let i = 1; i < lines.length; i++) {
+                    const cols = lines[i].split(',');
+                    if(cols[0] === 'CLIENTE' && cols[1]) {
+                        clientesGuardados.push({ nombre: cols[1].replace(/"/g, ''), tel: cols[2].replace(/"/g, ''), dir: cols[3].replace(/"/g, '') });
+                    }
+                }
+                localStorage.setItem('clientes', JSON.stringify(clientesGuardados));
+                alert("Datos importados con éxito");
+                renderClientes();
+                cargarSelectClientes();
+            };
+            reader.readAsText(file);
+        }
+
+        cargarSelectClientes();
+        renderHistorial();
+    </script>
+</body>
+</html>
