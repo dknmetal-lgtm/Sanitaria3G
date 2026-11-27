@@ -9,9 +9,8 @@
         :root { --verde: #1b4d3e; --blanco: #ffffff; --gris: #f4f4f4; --amarillo: #f0ad4e; --rojo: #d9534f; --azul: #5bc0de; }
         body { font-family: Arial, sans-serif; background-color: var(--gris); margin: 0; padding: 0; color: #333; }
         
-        /* Cabecera con el logo */
-        .header { background-color: var(--verde); color: var(--blanco); text-align: center; padding: 15px; font-weight: bold; font-size: 18px; }
-        .header img { height: 60px; display: block; margin: 0 auto 10px auto; }
+        .header { background-color: var(--verde); color: var(--blanco); text-align: center; padding: 15px; font-weight: bold; font-size: 18px; min-height: 60px; display: flex; justify-content: center; align-items: center;}
+        .header img { max-height: 70px; max-width: 90%; object-fit: contain; }
         
         .tabs { display: flex; background: #fff; border-bottom: 2px solid var(--verde); position: sticky; top: 0; z-index: 100; }
         .tab { flex: 1; text-align: center; padding: 12px; cursor: pointer; font-weight: bold; color: var(--verde); }
@@ -43,13 +42,13 @@
         .actions button { margin: 0; padding: 8px; font-size: 14px; }
 
         #hidden-logo { display: none; }
+        #logo-preview { max-height: 80px; display: none; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; padding: 5px; background: #fff;}
     </style>
 </head>
 <body>
 
-    <!-- LOGO EN LA APP -->
     <div class="header no-print">
-        <img src="logo.png" alt="Logo Sanitaria" onerror="this.style.display='none'; document.getElementById('txt-header').style.display='block';">
+        <img id="header-logo" src="logo.png" alt="Logo Sanitaria" onerror="this.style.display='none'; document.getElementById('txt-header').style.display='block';">
         <span id="txt-header" style="display:none;">SANITARIA 3G</span>
     </div>
 
@@ -118,6 +117,15 @@
     </div>
 
     <div id="tab-datos" class="container">
+        <!-- NUEVA SECCIÓN: PERSONALIZAR LOGO -->
+        <div class="card">
+            <h3>Personalizar Logo</h3>
+            <p>Sube una imagen (JPG o PNG). Se usará en la app y en los PDFs.</p>
+            <img id="logo-preview" alt="Vista previa del logo">
+            <input type="file" id="logo-input" accept="image/png, image/jpeg" onchange="cargarLogo(event)">
+            <button class="btn-rojo" onclick="borrarLogoPersonalizado()" style="margin-top: 5px; width: auto; padding: 5px 15px; font-size: 14px;">🗑️ Restaurar Logo Original</button>
+        </div>
+
         <div class="card">
             <h3>Copia de Seguridad</h3>
             <p>Descarga un archivo Excel para guardar todo.</p>
@@ -130,7 +138,6 @@
         </div>
     </div>
 
-    <!-- LOGO OCULTO PARA EL PDF -->
     <img id="hidden-logo" src="logo.png" alt="logo">
 
     <script>
@@ -140,6 +147,46 @@
         let clientesGuardados = JSON.parse(localStorage.getItem('clientes')) || [];
 
         document.getElementById('pres-fecha').valueAsDate = new Date();
+
+        // --- SISTEMA DE LOGO PERSONALIZADO ---
+        function aplicarLogo(base64) {
+            document.getElementById('header-logo').src = base64;
+            document.getElementById('header-logo').style.display = 'block';
+            document.getElementById('txt-header').style.display = 'none';
+            document.getElementById('hidden-logo').src = base64;
+            document.getElementById('logo-preview').src = base64;
+            document.getElementById('logo-preview').style.display = 'block';
+        }
+
+        function cargarLogo(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const base64Logo = e.target.result;
+                // Guardar en la memoria del navegador
+                localStorage.setItem('customLogo', base64Logo);
+                aplicarLogo(base64Logo);
+                alert("¡Logo actualizado con éxito! Se usará en los PDFs.");
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function borrarLogoPersonalizado() {
+            localStorage.removeItem('customLogo');
+            document.getElementById('header-logo').src = 'logo.png';
+            document.getElementById('hidden-logo').src = 'logo.png';
+            document.getElementById('logo-preview').style.display = 'none';
+            alert("Logo original restaurado.");
+        }
+
+        // Al abrir la app, revisar si hay un logo guardado
+        const savedLogo = localStorage.getItem('customLogo');
+        if (savedLogo) {
+            aplicarLogo(savedLogo);
+        }
+        // -------------------------------------
 
         function showTab(tabId) {
             document.querySelectorAll('.container').forEach(c => c.classList.remove('active'));
@@ -401,7 +448,7 @@
             document.getElementById('nuevo-cliente-fields').style.display = 'none';
         }
 
-        // --- GENERAR PDF CON LOGO ---
+        // --- GENERAR PDF CON LOGO PERSONALIZADO ---
         function generarYCompartirPDF() {
             const selectVal = document.getElementById('select-cliente').value;
             const idEditando = document.getElementById('presupuesto-id-editando').value;
@@ -449,41 +496,52 @@
                     const { jsPDF } = window.jspdf;
                     const doc = new jsPDF();
                     
-                    // --- CARGAR LOGO ---
-                    const logoImg = document.getElementById('hidden-logo');
-                    if (logoImg.complete && logoImg.naturalWidth !== 0) {
-                        try {
-                            // Dibujamos el logo en un canvas invisible para convertirlo a Base64
-                            const canvas = document.createElement("canvas");
-                            canvas.width = logoImg.naturalWidth;
-                            canvas.height = logoImg.naturalHeight;
-                            const ctx = canvas.getContext("2d");
-                            ctx.drawImage(logoImg, 0, 0);
-                            const logoData = canvas.toDataURL("image/png");
-                            
-                            // Añadir al PDF (X, Y, Ancho, Alto)
-                            // Lo centramos. A4 mide 210mm de ancho.
-                            doc.addImage(logoData, 'PNG', 75, 10, 60, 60); 
-                        } catch(e) {
-                            console.log("Error cargando logo:", e);
+                    // --- CARGAR LOGO (PERSONALIZADO O POR DEFECTO) ---
+                    let logoData = localStorage.getItem('customLogo'); // Prioridad 1: Logo subido por el usuario
+                    
+                    if (!logoData) {
+                        // Prioridad 2: Logo por defecto (logo.png)
+                        const logoImg = document.getElementById('hidden-logo');
+                        if (logoImg.complete && logoImg.naturalWidth !== 0) {
+                            try {
+                                const canvas = document.createElement("canvas");
+                                canvas.width = logoImg.naturalWidth;
+                                canvas.height = logoImg.naturalHeight;
+                                const ctx = canvas.getContext("2d");
+                                ctx.drawImage(logoImg, 0, 0);
+                                logoData = canvas.toDataURL("image/png");
+                            } catch(e) {}
                         }
+                    }
+
+                    if (logoData) {
+                        // Mantiene la proporción del logo si es muy ancho o alto
+                        const imgProps = doc.getImageProperties(logoData);
+                        let logoWidth = 60;
+                        let logoHeight = (imgProps.height * logoWidth) / imgProps.width;
+                        if (logoHeight > 40) { // Si es muy alto, ajustamos
+                            logoHeight = 40;
+                            logoWidth = (imgProps.width * logoHeight) / imgProps.height;
+                        }
+                        const xCentrado = (210 - logoWidth) / 2;
+                        doc.addImage(logoData, 'PNG', xCentrado, 10, logoWidth, logoHeight); 
                     }
 
                     doc.setFont("helvetica", "bold");
                     doc.setFontSize(18);
                     doc.setTextColor(27, 77, 62);
-                    doc.text("SANITARIA TRES GENERACIONES", 105, 80, { align: "center" });
+                    doc.text("SANITARIA TRES GENERACIONES", 105, 60, { align: "center" });
                     doc.setFontSize(12);
                     doc.setTextColor(0, 0, 0);
-                    doc.text("Presupuesto Oficial", 105, 87, { align: "center" });
+                    doc.text("Presupuesto Oficial", 105, 67, { align: "center" });
 
                     doc.setFont("helvetica", "normal");
                     doc.setFontSize(11);
-                    doc.text(`Cliente: ${clienteNombre}`, 20, 100);
-                    doc.text(`Dirección: ${clienteDir || "No especificada"}`, 20, 107);
-                    doc.text(`Fecha: ${fecha}`, 20, 114);
+                    doc.text(`Cliente: ${clienteNombre}`, 20, 80);
+                    doc.text(`Dirección: ${clienteDir || "No especificada"}`, 20, 87);
+                    doc.text(`Fecha: ${fecha}`, 20, 94);
 
-                    let y = 125;
+                    let y = 105;
 
                     if (descripcion.trim() !== "") {
                         doc.setFont("helvetica", "bold");
@@ -625,6 +683,7 @@
             reader.readAsText(file);
         }
 
+        // Iniciar
         cargarSelectClientes();
         renderHistorial();
     </script>
